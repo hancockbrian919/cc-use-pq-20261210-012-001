@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { overview } from './status.js';
+import { ownerAt } from './handover.js';
 import { count, need } from '../repair/rules.js';
 
 function order(a, b) {
@@ -11,10 +12,11 @@ function order(a, b) {
 export function draw(state, input) {
   const day = count(input.day, '抽查日', state.day, 730);
   const depth = count(input.depth, '每村席位', 1, 4);
-  const rows = overview(state, null, 'monthly', day).sort(order);
+  const rows = overview(state, null, 'monthly', day).sort(order)
+    .map(row => ({ ...row, ...ownerAt(state, row.id, day) }));
   const places = [...new Set(rows.map(row => row.village))].sort();
   const sample = places.flatMap(village => rows.filter(row => row.village === village).slice(0, depth)).map(row => ({
-    reach: row.id, name: row.name, village: row.village, priority: row.high,
+    reach: row.id, name: row.name, village: row.village, heldBy: row.actor, priority: row.high,
     basis: row.blockers.map(item => item.id), observed: row.current?.seq ?? null,
     coverage: row.state, reason: row.blockers.length ? '供水受限' : row.high ? '重点设施' : '常规轮查',
   }));

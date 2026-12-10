@@ -9,7 +9,7 @@ function timeLeft(value) {
 export function agendaView(agenda) {
   const checks = agenda.toCheck.map(row => [
     row.name,row.case,names[row.phase],timeLeft(row.remaining),
-    row.obstructed ? '先核对上游' : row.current ? '本岗可提交实修' : '等待对应岗位',
+    row.obstructed ? '先核对上游' : (row.next || (row.current ? '本岗可提交实修' : '等待对应岗位')),
   ]);
   const visits = agenda.toVisit.map(row => [row.name,row.cause,row.blockers.join('、') || '—']);
   return panel(node('h2',{}, '今日待办'),

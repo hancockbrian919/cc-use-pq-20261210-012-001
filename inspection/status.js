@@ -1,4 +1,5 @@
 import { chain, clocks, issues, reaches } from './network.js';
+import { ownerAt } from './handover.js';
 
 export function restrictions(state, id) {
   const ids = new Set([id, ...chain(id)]);
@@ -27,6 +28,14 @@ export function overview(state, village, level, day) {
   return reaches.filter(reach => !village || reach.village === village).map(reach => ({
     ...reach, ...cadence(state, reach, level, day), blockers: restrictions(state, reach.id),
   }));
+}
+
+// 村级岗位在某演练日的实际管护范围：交接确认后按实际接手日叠加，未交接时与基础村别一致。
+export function overviewForActor(state, actor, level, day) {
+  return reaches
+    .filter(reach => ownerAt(state, reach.id, day).actor === actor)
+    .map(reach => ({ ...reach, ...cadence(state, reach, level, day),
+      blockers: restrictions(state, reach.id), owner: ownerAt(state, reach.id, day) }));
 }
 
 export function breakdown(rows) {

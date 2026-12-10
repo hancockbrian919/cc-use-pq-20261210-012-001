@@ -37,6 +37,16 @@ function coordination(model, commit) {
       item.phase === 'new' ? dispatchForm(model,item,commit) : verifyForm(model,item,commit))));
 }
 
+function handoverBanner(model) {
+  const list = model.handovers ?? [];
+  if (!list.length) return null;
+  return panel(node('h2', {}, '责任区交接'), ...list.map(ho => node('p', {},
+    ho.id + ' · ' + ho.fromVillage + '→' + ho.toVillage + ' · ' + ho.scope.join('、')
+      + ' · ' + (ho.status === 'confirmed' ? '已自第 ' + ho.confirmedDay + ' 日接手生效'
+        : '待新岗确认（拟第 ' + ho.plannedDay + ' 日）'),
+    node('a', { href: '/handover?id=' + ho.id }, ' 查看交接单'))));
+}
+
 export async function show(main, signal) {
   const feedback = node('div',{ 'aria-live':'polite' });
   async function update(report) {
@@ -44,11 +54,13 @@ export async function show(main, signal) {
     if (signal.aborted) return;
     const region = node('div',{ 'data-town-revision':model.revision }, node('h1',{},'镇级月排与维修'),
       node('p',{class:'quiet'},'现场第 ' + model.day + ' 日'), feedback, counts(model.totals),
+      handoverBanner(model),
       panel(coverageTable(model.coverage)), panel(node('h2',{},'月排登记'),
         reportForm(model,model.coverage,'T1','monthly',commit)), repairFilter(model), coordination(model,commit));
     const refresh = action('刷新镇级工作台');
     refresh.addEventListener('click', () => update().catch(error => feedback.replaceChildren(notice(error.message,true))));
-    region.append(node('div',{ class:'actions' },refresh,jump('渠系协作与工作量','/coordination')));
+    region.append(node('div',{ class:'actions' },refresh,jump('渠系协作与工作量','/coordination'),
+      jump('责任区正式交接','/handover')));
     main.replaceChildren(region);
     if (report) feedback.replaceChildren(notice('办理已确认 · 第 ' + report.revision + ' 版'));
   }

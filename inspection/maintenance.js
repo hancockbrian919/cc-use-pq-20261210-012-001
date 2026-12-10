@@ -1,5 +1,6 @@
 import { indexed, reaches } from './network.js';
 import { cadence, restrictions } from './status.js';
+import { ownerAt } from './handover.js';
 
 function workload(record, day) {
   if (record.phase === 'closed') return 'resolved';
@@ -31,7 +32,9 @@ function summaryByVillage(state, day, cases, network) {
 
 export function maintenance(state, day = state.day) {
   const traced = reaches.map(row => ({
-    id:row.id, name:row.name, village:row.village, upstream:row.upstream,
+    id:row.id, name:row.name, village:row.village, currentVillage:ownerAt(state,row.id,day).village,
+    handover:ownerAt(state,row.id,day).handover,
+    upstream:row.upstream,
     monthly:cadence(state,row,'monthly',day).state,
     daily:cadence(state,row,'daily',day).state,
     blockers:restrictions(state,row.id),
@@ -47,5 +50,9 @@ export function maintenance(state, day = state.day) {
     owners.set(work.caretaker,current);
   }
   return { revision:state.revision, day, villages:summaryByVillage(state,day,cases,traced), reaches:traced,
-    maintainers:[...owners.values()] };
+    maintainers:[...owners.values()],
+    handovers:Object.values(state.handovers ?? {}).map(ho => ({
+      id:ho.id, status:ho.status, fromVillage:ho.fromVillage, toVillage:ho.toVillage,
+      scope:ho.scope, opened:ho.opened, plannedDay:ho.plannedDay, confirmedDay:ho.confirmedDay,
+    })) };
 }

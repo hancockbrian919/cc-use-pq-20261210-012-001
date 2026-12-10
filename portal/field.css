@@ -36,3 +36,10 @@ th { background:#e8eddf; white-space:nowrap; }
 summary { cursor:pointer; font-weight:700; padding:.5rem 0; }
 code { overflow-wrap:anywhere; }
 canvas { display:block; width:100%; height:auto; background:#f6f8f1; border:1px solid #c6d4bd; }
+input[type=checkbox] { width:auto; min-width:0; inline-size:auto; padding:0; width:1.05rem; height:1.05rem; accent-color:#315b46; }
+.checks { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); gap:.25rem .8rem; }
+.checkline { display:flex; gap:.5rem; align-items:center; margin-bottom:.35rem; font-weight:650; }
+.handover-card { border-top:2px solid #a8b887; padding-top:.65rem; margin-top:.7rem; min-width:0; }
+.handover-card[data-handover-status=confirmed] { border-top-color:#315b46; }
+.handover-card h3 { margin-bottom:.3rem; }
+[data-case-next] { margin-bottom:.3rem; }

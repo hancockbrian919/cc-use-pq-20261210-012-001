@@ -18,9 +18,14 @@ export async function show(main, signal) {
     data.affected.map(row => [row.name,row.village,row.blockers.map(block => block.id).join('、') || '无']));
   const log = grid('案卷原据', ['版本','日期','岗位','动作','说明'],
     data.events.map(event => [event.seq,event.day,event.actor,event.label,event.note]));
+  const ownership = item.handover
+    ? item.originVillage + '（原责任村） → ' + item.village + '（' + item.ownerActor + ' 现管护 · ' + item.handover + '）'
+    : item.village;
   main.replaceChildren(node('h1',{},item.id + ' · ' + item.name),
-    panel(node('p',{},item.village + ' · ' + item.issueLabel + ' · ' + item.status),
+    panel(node('p',{},ownership + ' · ' + item.issueLabel + ' · ' + item.status),
       node('p',{},'首报第 ' + item.opened + ' 日 · ' + item.firstEvidence),
+      item.caretaker ? node('p',{},'原派工维修岗：' + item.caretaker + (item.caretakerName ? ' · ' + item.caretakerName : '')
+        + '（旧派工与各次实修、复验原样保留）') : null,
       item.deadline !== null ? node('p',{},'计划完修第 ' + item.deadline + ' 日') : null,
       data.live.length ? notice('另有上游故障仍在办：' + data.live.map(row => row.id).join('、'),true) : null),
     panel(affected),panel(attempts(item)),panel(log),jump('返回镇级工作台','/town'));

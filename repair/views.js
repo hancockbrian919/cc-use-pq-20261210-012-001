@@ -1,11 +1,16 @@
 import { chain, clocks, holders, indexed, issues, verdicts } from '../inspection/network.js';
 import { agenda } from '../inspection/agenda.js';
 import { quarter } from '../inspection/quarter.js';
-import { breakdown, overview, restrictions } from '../inspection/status.js';
+import { breakdown, overview, overviewForActor, restrictions } from '../inspection/status.js';
+import { caseNextAction, handoverCatalog, ownershipTrace, ownerAt, phoneHandoverBriefs } from '../inspection/handover.js';
 import { count, member, need } from './rules.js';
 
-function caseCard(work, day) {
-  return { ...work, name: indexed[work.reach].name, village: indexed[work.reach].village,
+function caseCard(state, work, day) {
+  const owner = ownerAt(state, work.reach, day);
+  return { ...work, name: indexed[work.reach].name,
+    originVillage: indexed[work.reach].village, village: owner.village,
+    ownerActor: owner.actor, handover: owner.handover,
+    caretakerName: holders[work.caretaker]?.name ?? null,
     issueLabel: issues[work.issue].label, checklist: issues[work.issue].needs, status: verdicts[work.phase],
     late: work.phase !== 'closed' && work.deadline !== null && day > work.deadline };
 }
@@ -14,33 +19,40 @@ export function patrol(state, actor, day = state.day) {
   const { village, name } = member(holders, actor, '巡查人');
   need(village, 'scope', '请选择村级巡查人', 403);
   count(day, '查看日期', state.day, 730);
-  const rows = overview(state, village, 'daily', day);
+  const rows = overviewForActor(state, actor, 'daily', day);
   const needsWork = Object.values(state.cases).filter(work =>
-    indexed[work.reach].village === village && work.phase !== 'closed');
+    ownerAt(state, work.reach, day).actor === actor || work.caretaker === actor);
   return {
     revision: state.revision, day, village, name, actor, level: clocks.daily.name,
     rows: rows.map(row => ({ reach: row.id, name: row.name, kind: row.kind, state: row.state,
+      handover: row.owner.handover,
       current: row.current && { day: row.current.day, finding: row.current.finding, reading: row.current.reading },
       blockers: row.blockers.map(b => indexed[b.reach].name) })),
     totals: breakdown(rows), agenda:agenda(state,actor,day),
     work: needsWork.map(work => ({ id: work.id, phase: work.phase, label: verdicts[work.phase],
-      name: indexed[work.reach].name, scope: work.caretaker === actor, checklist: issues[work.issue].needs })),
+      name: indexed[work.reach].name, scope: work.caretaker === actor && work.phase === 'assigned',
+      caretaker: work.caretaker, next: caseNextAction(work), checklist: issues[work.issue].needs })),
+    handovers: phoneHandoverBriefs(state, actor, day),
   };
 }
 
 export function town(state, day = state.day) {
   count(day, '查看日期', state.day, 730);
   const coverage = overview(state, null, 'monthly', day);
-  const cases = Object.values(state.cases).map(work => caseCard(work, day));
+  const cases = Object.values(state.cases).map(work => caseCard(state, work, day));
+  const catalog = handoverCatalog(state);
   return {
     revision: state.revision, day, coverage, totals: breakdown(coverage), cases,
     roster: Object.entries(holders).filter(([,user]) => user.village)
       .map(([id, user]) => ({ id, ...user })),
+    handovers: catalog.handovers.map(ho => ({ id: ho.id, status: ho.status,
+      fromVillage: ho.from.village, toVillage: ho.to.village, scope: ho.scope.map(row => row.reach),
+      plannedDay: ho.plannedDay, confirmedDay: ho.confirmedDay })),
   };
 }
 
 export function caseDetails(state, id) {
-  const item = caseCard(member(state.cases, id, '案卷'), state.day);
+  const item = caseCard(state, member(state.cases, id, '案卷'), state.day);
   const live = restrictions(state, item.reach).filter(b => b.id !== id);
   const affected = overview(state, null, 'daily', state.day).filter(row =>
     row.id === item.reach || (issues[item.issue].interrupts && chain(row.id).includes(item.reach)));
@@ -54,7 +66,7 @@ export function manifest(state, id, detailed = false) {
   const details = book.sample.map(spot => {
     const observation = spot.observed && state.events.find(event => event.seq === spot.observed);
     const blocked = spot.basis.map(id => state.events.find(event => event.case === id && event.action === 'observe'));
-    return { ...spot, observation, blocked };
+    return { ...spot, observation, blocked, ownership: ownershipTrace(state, spot.reach, book.day) };
   });
   return { ...book, details, review:quarter(state,book) };
 }
@@ -95,8 +107,14 @@ export function fieldHistory(state,options) {
   const actor = options.actor;
   const { village } = member(holders,actor,'巡查岗');
   const reach = member(indexed,options.reach,'设施');
-  need(village === reach.village,'scope','仅能读取本岗设施原据',403);
+  need(village,'scope','仅村级巡查岗可读取设施原据',403);
   const version = count(options.version ?? state.revision,'证据版本',0,state.revision);
+  const pinnedEvent = state.events.find(row => row.seq === version);
+  const pinnedDay = version === 0 ? 0 : (pinnedEvent?.day ?? state.day);
+  const heldAtPin = ownerAt(state, reach.id, pinnedDay).actor === actor;
+  const partyToHandover = Object.values(state.handovers ?? {})
+    .some(ho => ho.scope.includes(reach.id) && (ho.from === actor || ho.to === actor));
+  need(heldAtPin || partyToHandover,'scope','仅能读取本岗管护或交接范围内的设施原据',403);
   const page = state.events.filter(row => row.seq <= version && row.actor === actor
     && row.reach === reach.id && row.action === 'observe').slice(-8).reverse();
   return { version,reach:reach.id,page };

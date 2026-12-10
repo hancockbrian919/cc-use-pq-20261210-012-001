@@ -1,8 +1,20 @@
 import { action, choose, field, grid, node, notice } from './widgets.js';
 import { encode, load } from './client.js';
 
+function ownershipLine(spot) {
+  const trace = spot.ownership;
+  if (!trace) return null;
+  const chain = trace.trace.map(row => row.id + ' '
+    + (row.status === 'confirmed' ? '第 ' + row.confirmedDay + ' 日已接手' : '拟第 ' + row.plannedDay + ' 日待确认')
+    + ' ' + row.fromVillage + '→' + row.toVillage).join('；');
+  return node('p', { class: 'quiet', 'data-ownership-trace': spot.reach },
+    '交接前设施归属：' + trace.atFreeze.village + '（' + trace.atFreeze.actor
+      + (trace.atFreeze.name ? ' · ' + trace.atFreeze.name : '') + '，冻结于第 ' + trace.frozenDay + ' 日）'
+      + (chain ? ' · 交接轨迹：' + chain : ' · 本席冻结后尚无交接'));
+}
 function frozenDetails(spot) {
   return node('article',{},node('h3',{},spot.name),
+    ownershipLine(spot),
     spot.observation
       ? node('p',{},'冻结月排第 ' + spot.observation.seq + ' 版 · ' + spot.observation.evidence)
       : node('p',{},'冻结时尚无本月观察。'),

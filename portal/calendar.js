@@ -2,6 +2,20 @@ import { action,choose,field,grid,jump,node,notice,panel,coverageLabels } from '
 import { encode,load } from './client.js';
 
 const compact = { due:'未',restricted:'限',clear:'通',flagged:'异' };
+const outcomeNames = { clear:'通水正常', restricted:'受限', silt:'淤堵', gate:'闸门故障', erosion:'护坡破损', flagged:'有异常' };
+
+function splitPanels(data) {
+  return (data.splits ?? []).map(split => panel(node('h2', {}, '交接周期拆分 · ' + split.name + ' · ' + split.handover),
+    grid('旧岗已交与新岗缺口', ['周期段落', '责任岗', '到期天', '已巡天', '缺口', '原据'], [
+      ['旧岗段 第' + split.from + '–' + (split.boundary - 1) + '日',
+        split.old.actor + ' ' + split.old.village, split.old.days, split.old.visited, split.old.missing,
+        split.old.records.length ? split.old.records.map(row => '第' + row.day + '日' + (outcomeNames[row.outcome] ?? row.outcome)).join('；') : '无登记'],
+      ['新岗段 第' + split.boundary + '–' + split.until + '日',
+        split.next.actor + ' ' + split.next.village, split.next.days, split.next.visited,
+        split.next.missing + (split.next.gap ? '（缺口）' : ''),
+        split.next.records.length ? split.next.records.map(row => '第' + row.day + '日' + (outcomeNames[row.outcome] ?? row.outcome)).join('；') : '接手后尚无登记'],
+    ])));
+}
 
 function monthLink(actor,month,version) {
   return '/calendar?' + encode({ actor,month,version });
@@ -70,6 +84,6 @@ export async function show(main,signal) {
   if (signal.aborted) return;
   main.replaceChildren(node('h1',{},data.village + ' · 日巡日历'),
     node('p',{class:'quiet'},'第 ' + data.from + ' 至 ' + data.until + ' 日 · 台账版本 ' + data.version),
-    pages(data),stats(data),panel(overview(data)),dayLookup(data,signal),
+    pages(data),stats(data),...splitPanels(data),panel(overview(data)),dayLookup(data,signal),
     jump('返回本岗日巡','/field/'+actor));
 }

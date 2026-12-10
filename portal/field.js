@@ -8,7 +8,9 @@ function repairs(model, send) {
   if (!model.work.length) return notice('本村没有在办案卷。');
   return model.work.map(row => {
     const detail = node('p', {}, row.id + ' · ' + row.label + ' · ' + row.checklist);
-    if (row.phase !== 'assigned' || !row.scope) return panel(node('h3', {},row.name),detail);
+    const next = node('p', { class: 'quiet', 'data-case-next': row.id }, '下一动作：' + row.next);
+    const recordLink = node('p', {}, jump('查看案卷、旧派工与复验记录', '/case?id=' + row.id));
+    if (row.phase !== 'assigned' || !row.scope) return panel(node('h3', {},row.name),detail,next,recordLink);
     const go = action('提交实修','submit');
     const form = node('form', {}, field('实修日',quantity('day',model.day,model.day,730)),
       field('实修读数',quantity('reading',20,0,300)),
@@ -16,8 +18,43 @@ function repairs(model, send) {
       field('实修说明',entry('note','',{ maxlength:120 })),go);
     formAction(form,go,data => send({ ...data, action:'repair', actor:model.actor, id:row.id,
       revision:model.revision, day:Number(data.day), reading:Number(data.reading) }));
-    return panel(node('h3',{},row.name),detail,form);
+    return panel(node('h3',{},row.name),detail,next,form);
   });
+}
+
+// 冷开入口内的轻量交接条：状态、实际接手日与台账链接；确认表单按需懒加载。
+function handoverBanner(model, send) {
+  const list = model.handovers;
+  if (!Array.isArray(list) || !list.length) return null;
+  const cards = list.map(ho => {
+    const card = node('div', { class: 'handover-card', 'data-handover': ho.id,
+      'data-handover-status': ho.status },
+      node('h3', {}, ho.id + ' · ' + ho.scope.map(row => row.name).join('、')),
+      node('p', { class: 'quiet' }, ho.fromVillage + '（' + ho.from + '）→ '
+        + ho.toVillage + '（' + ho.to + '） · '
+        + (ho.status === 'confirmed' ? '第 ' + ho.confirmedDay + ' 日实际接手已生效'
+          : '待 ' + ho.toVillage + ' 确认（拟第 ' + ho.plannedDay + ' 日）')),
+      node('div', { class: 'actions' },
+        jump('交接单与周期拆分', '/handover?id=' + ho.id),
+        jump('巡查月历', '/calendar?actor=' + model.actor + '&month=' + Math.floor(ho.boundary / 30))));
+    if (ho.status === 'pending' && ho.role === 'incoming') {
+      const slot = node('div');
+      const toggle = action('确认接手');
+      toggle.addEventListener('click', async () => {
+        toggle.hidden = true;
+        try {
+          const chunk = await import('./handover-confirm.js');
+          chunk.mountConfirm(slot, model, ho, send);
+        } catch (error) {
+          toggle.hidden = false;
+          slot.replaceChildren(notice(error.message, true));
+        }
+      });
+      card.append(toggle, slot);
+    }
+    return card;
+  });
+  return panel(node('h2', {}, '责任区交接'), ...cards);
 }
 
 export async function showField(main, actor, signal) {
@@ -41,9 +78,12 @@ export async function showField(main, actor, signal) {
     title.textContent = result.village + ' · 村级日巡';
     version.textContent = result.name + ' · 现场第 ' + result.day + ' 日';
     shell.dataset.revision = String(result.revision);
-    content.replaceChildren(counts(result.totals), agendaView(result.agenda), panel(coverageTable(result.rows)),
+    content.replaceChildren(...[
+      counts(result.totals), handoverBanner(result, commit), agendaView(result.agenda),
+      panel(coverageTable(result.rows)),
       panel(node('h2',{}, '巡查登记'), reportForm(result,result.rows,result.actor,'daily',commit)),
-      panel(node('h2',{}, '田间维修'),repairs(result,commit)),facilityLog(result,signal));
+      panel(node('h2',{}, '田间维修'),repairs(result,commit)),facilityLog(result,signal),
+    ].filter(Boolean));
   }
 
   function failure(error) {
